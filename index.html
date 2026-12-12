@@ -53,7 +53,7 @@ button{cursor:pointer;border:0;background:none}
 </style>
 <section class="scr on" id="sShoot">
   <div class="top">
-    <div class="logo">おとずれ<small>その場所が、あなたに一曲をくれる。 <span style="opacity:.6">v6</span></small></div>
+    <div class="logo">おとずれ<small>その場所が、あなたに一曲をくれる。 <span style="opacity:.6">v7</span></small></div>
     <button class="pill" id="toLog">記録 <b id="logCount">0</b></button>
   </div>
   <div class="finder" id="finder">
@@ -63,7 +63,7 @@ button{cursor:pointer;border:0;background:none}
       <select id="place" aria-label="いる場所" style="background:none;border:0;font-weight:700;font-size:13px">
         <option value="auto" selected>AIが判定</option><option>海辺</option><option>街なか</option><option>公園</option><option>自然の中</option><option>大学キャンパス</option><option>自分の部屋</option><option>ライブ会場</option><option>通学路</option>
       </select></span><span id="timeTag"></span></div>
-    <input class="file" id="photoIn" type="file" accept="image/*" capture="environment" aria-label="景色の写真">
+    <input class="file" id="photoIn" type="file" accept="image/*" aria-label="景色の写真">
   </div>
   <div class="ask">
     <label for="mood">いまの気分は？</label>
@@ -168,7 +168,7 @@ button{cursor:pointer;border:0;background:none}
 
 <script>
 /* auto-update: if a newer version is published, reload once with a fresh URL (bypasses the browser cache) */
-(()=>{const APP_VER='v6';fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=v.trim();
+(()=>{const APP_VER='v7';fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=v.trim();
   if(/^v\d+$/.test(v)&&v!==APP_VER&&sessionStorage.getItem('otz-reload')!==v){sessionStorage.setItem('otz-reload',v);location.replace(location.pathname+'?v='+v)}}).catch(()=>{})})();
 </script>
 <script>
