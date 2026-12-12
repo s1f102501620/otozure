@@ -53,7 +53,7 @@ button{cursor:pointer;border:0;background:none}
 </style>
 <section class="scr on" id="sShoot">
   <div class="top">
-    <div class="logo">おとずれ<small>その場所が、あなたに一曲をくれる。 <span style="opacity:.6">v7</span></small></div>
+    <div class="logo">おとずれ<small>その場所が、あなたに一曲をくれる。 <span style="opacity:.6">v8</span></small></div>
     <button class="pill" id="toLog">記録 <b id="logCount">0</b></button>
   </div>
   <div class="finder" id="finder">
@@ -168,7 +168,7 @@ button{cursor:pointer;border:0;background:none}
 
 <script>
 /* auto-update: if a newer version is published, reload once with a fresh URL (bypasses the browser cache) */
-(()=>{const APP_VER='v7';fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=v.trim();
+(()=>{const APP_VER='v8';fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=v.trim();
   if(/^v\d+$/.test(v)&&v!==APP_VER&&sessionStorage.getItem('otz-reload')!==v){sessionStorage.setItem('otz-reload',v);location.replace(location.pathname+'?v='+v)}}).catch(()=>{})})();
 </script>
 <script>
@@ -293,18 +293,21 @@ const hz=m=>440*2**((m-69)/12);
 function compose(p,seed){const r=rng(seed),sc=SC[p.scale]||SC.pentatonic,base=55+Math.floor(r()*7),bpm=Math.max(60,Math.min(128,p.bpm|0||90)),beat=60/bpm,prog=(PR[p.scale]||PR.pentatonic).slice();if(r()>.5)prog.push(prog.splice(1,1)[0]);
   const m=[];let d=Math.floor(r()*sc.length);for(let i=0;i<8;i++){d=Math.max(0,Math.min(sc.length*2-1,d+[-2,-1,-1,0,1,1,2][Math.floor(r()*7)]));m.push({deg:d,len:r()<.3?1:.5,rest:r()<.15})}
   return{r,sc,base,beat,bars:16,prog,ph:[m,m.map((n,i)=>i<5?n:{...n,deg:Math.max(0,n.deg+(i%2?-1:1))})],energy:Math.max(0,Math.min(1,+p.energy||.5))}}
-function voice(t0,f,dur,type,gain,dest,att=.02,rel=.3){const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(gain,t0+att);g.gain.setTargetAtTime(0,t0+dur,rel/3);o.connect(g).connect(dest);o.start(t0);o.stop(t0+dur+rel+.1)}
-function kick(t,e){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(45,t+.15);g.gain.setValueAtTime(.3*e,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.3)}
-function playSong(s){ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();
+let oscs=[];
+function voice(t0,f,dur,type,gain,dest,att=.02,rel=.3){const o=ctx.createOscillator(),g=ctx.createGain();oscs.push(o);o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(gain,t0+att);g.gain.setTargetAtTime(0,t0+dur,rel/3);o.connect(g).connect(dest);o.start(t0);o.stop(t0+dur+rel+.1)}
+function kick(t,e,dest){const o=ctx.createOscillator(),g=ctx.createGain();oscs.push(o);o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(45,t+.15);g.gain.setValueAtTime(.3*e,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);o.connect(g).connect(dest);o.start(t);o.stop(t+.3)}
+function playSong(s){ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();oscs=[];
   const out=ctx.createGain();out.gain.value=.8;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2400+s.energy*3000;const dl=ctx.createDelay();dl.delayTime.value=s.beat*.75;const fb=ctx.createGain();fb.gain.value=.3;dl.connect(fb).connect(dl);lp.connect(out);lp.connect(dl);dl.connect(out);out.connect(ctx.destination);
   const t0=ctx.currentTime+.15,{beat,bars,prog,sc,base,r}=s,bl=beat*4;
   for(let b=0;b<bars;b++){const t=t0+b*bl,ch=prog[b%prog.length],sec=b<4?0:b<12?1:2;
     ch.forEach(n=>voice(t,hz(base+n),bl*.95,'triangle',.05,lp,.4,1.2));voice(t,hz(base-12+ch[0]),beat*1.8,'sine',.18,lp,.01,.3);voice(t+beat*2,hz(base-12+ch[0]),beat*1.8,'sine',.14,lp,.01,.3);
-    if(sec>=1&&s.energy>.35)for(let k=0;k<4;k++)kick(t+k*beat,s.energy);
+    if(sec>=1&&s.energy>.35)for(let k=0;k<4;k++)kick(t+k*beat,s.energy,out);
     if(sec>=1){const ph=s.ph[Math.floor(b/2)%2],half=b%2?ph.slice(4):ph.slice(0,4),tot=half.reduce((a,x)=>a+x.len,0);let tt=t;half.forEach(n=>{const dd=n.len/tot*4*beat;if(!n.rest){const m=base+12+Math.floor(n.deg/sc.length)*12+sc[n.deg%sc.length];voice(tt,hz(m),dd*.9,'sine',.12,lp,.01,.25);voice(tt,hz(m)*2,dd*.5,'triangle',.025,lp,.01,.2)}tt+=dd})}
     if(b%4===3)voice(t+beat*3,hz(base+24+sc[Math.floor(r()*sc.length)]),beat,'sine',.05,lp,.01,1.5)}
   const dur=bars*bl+2;out.gain.setValueAtTime(.8,t0+dur-4);out.gain.linearRampToValueAtTime(0,t0+dur);
-  return{dur,stop(){try{out.gain.cancelScheduledValues(ctx.currentTime);out.gain.setTargetAtTime(0,ctx.currentTime,.4);setTimeout(()=>out.disconnect(),2000)}catch(e){}}}}
+  const mine=oscs;
+  return{dur,stop(){try{out.gain.cancelScheduledValues(ctx.currentTime);out.gain.setTargetAtTime(0,ctx.currentTime,.15);
+    setTimeout(()=>{const now=ctx.currentTime;mine.forEach(o=>{try{o.stop(now)}catch(e){}});out.disconnect()},700)}catch(e){}}}}
 
 /* animation loop */
 const A={read:null,play:0,vanish:null};
