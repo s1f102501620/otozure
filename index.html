@@ -53,13 +53,13 @@ button{cursor:pointer;border:0;background:none}
 </style>
 <section class="scr on" id="sShoot">
   <div class="top">
-    <div class="logo">おとずれ<small>その場所が、あなたに一曲をくれる。 <span style="opacity:.6">v11</span></small></div>
+    <div class="logo">おとずれ<small>その場所が、あなたに一曲をくれる。 <span style="opacity:.6">v12</span></small></div>
     <div style="display:flex;gap:8px"><button class="pill" id="helpBtn" aria-label="遊び方" style="width:40px;justify-content:center;padding:0">?</button><button class="pill" id="toLog">記録 <b id="logCount">0</b></button></div>
   </div>
   <div class="finder" id="finder">
     <div class="ph" id="ph">目の前の景色をとる<span>タップして撮影 / 写真を選ぶ</span></div>
     <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
-    <div class="meta-on"><span id="placeTag">
+    <div class="meta-on"><span id="placeTag" class="hide">
       <select id="place" aria-label="いる場所" style="background:none;border:0;font-weight:700;font-size:13px">
         <option value="auto" selected>AIが判定</option><option>海辺</option><option>街なか</option><option>公園</option><option>自然の中</option><option>大学キャンパス</option><option>自分の部屋</option><option>ライブ会場</option><option>通学路</option>
       </select></span><span id="timeTag"></span></div>
@@ -202,7 +202,7 @@ button{cursor:pointer;border:0;background:none}
 
 <script>
 /* auto-update: if a newer version is published, reload once with a fresh URL (bypasses the browser cache) */
-(()=>{const APP_VER='v11';fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=v.trim();
+(()=>{const APP_VER='v12';fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=v.trim();
   if(/^v\d+$/.test(v)&&v!==APP_VER&&sessionStorage.getItem('otz-reload')!==v){sessionStorage.setItem('otz-reload',v);location.replace(location.pathname+'?v='+v)}}).catch(()=>{})})();
 </script>
 <script>
