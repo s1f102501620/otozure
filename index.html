@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>おとずれ</title>
+<meta name="claude:search" content="おとずれ is a demo app that turns a photo of the place you are standing, the time and your mood into a one-of-a-kind song that can only be played there and then. You frame the scene, type a mood, watch AI read the scene, then play the song with its generated cover; when time runs out the cover slowly fades away and only a record card remains. Dusk-colored mobile app, like a location-based collecting game for music.">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#120f26;--card:#1d1938;--ink:#fbf7ff;--mute:#a9a1c9;--acc:#ff8a5c;--acc2:#ffb38a;--sea:#46cdbd;--line:#ffffff1f}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:#07060f;color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New","Noto Sans CJK JP",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.app{max-width:480px;min-height:100%;margin:0 auto;background:var(--bg);position:relative;overflow:hidden}
+.scr{position:absolute;inset:0;display:none;flex-direction:column}
+.scr.on{display:flex}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;padding:18px 20px 10px}
+.logo{font-weight:900;font-size:24px;letter-spacing:.08em}
+.logo small{display:block;font-size:11px;font-weight:500;letter-spacing:.04em;color:var(--mute)}
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:14px;font-weight:700}
+.finder{position:relative;margin:6px 16px 0;border-radius:28px;overflow:hidden;aspect-ratio:3/4;background:linear-gradient(180deg,#2b2160,#7a3d6b 60%,#ff8a5c)}
+.finder img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.finder .ph{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:#fff;gap:6px;font-weight:700}
+.finder .ph span{font-size:13px;font-weight:500;color:#ffe9dd}
+.corner{position:absolute;width:28px;height:28px;border:3px solid #fff9;}
+.c1{top:16px;left:16px;border-right:0;border-bottom:0;border-radius:10px 0 0 0}.c2{top:16px;right:16px;border-left:0;border-bottom:0;border-radius:0 10px 0 0}
+.c3{bottom:16px;left:16px;border-right:0;border-top:0;border-radius:0 0 0 10px}.c4{bottom:16px;right:16px;border-left:0;border-top:0;border-radius:0 0 10px 0}
+.meta-on{position:absolute;left:16px;right:16px;bottom:18px;display:flex;gap:8px;flex-wrap:wrap}
+.meta-on span{background:#0008;backdrop-filter:blur(8px);padding:4px 12px;border-radius:999px;font-size:13px;font-weight:700}
+.file{position:absolute;inset:0;opacity:0;cursor:pointer}
+.ask{padding:16px 16px 22px;margin-top:auto}
+.ask label{font-weight:900;font-size:20px;display:block;margin:0 4px 10px}
+.field{display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:6px 6px 6px 16px}
+.field input{flex:1;background:none;border:0;outline:0;min-height:44px}
+.field input::placeholder{color:#8a83ad}
+.send{width:48px;height:48px;border-radius:50%;background:var(--acc);display:grid;place-items:center;flex:none}
+.send svg{width:22px;height:22px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:10px 2px 0;scrollbar-width:none}
+.chips button{flex:none;min-height:36px;padding:4px 14px;border-radius:999px;border:1px solid var(--line);font-size:14px;color:#ddd6f5}
+.caret{display:inline-block;width:2px;height:1.1em;background:var(--acc);vertical-align:-3px;margin-left:1px}
+</style>
+<section class="scr on" id="sShoot">
+  <div class="top">
+    <div class="logo">おとずれ<small>その場所が、あなたに一曲をくれる。</small></div>
+    <button class="pill" id="toLog">記録 <b id="logCount">0</b></button>
+  </div>
+  <div class="finder" id="finder">
+    <div class="ph" id="ph">目の前の景色をとる<span>タップして撮影 / 写真を選ぶ</span></div>
+    <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
+    <div class="meta-on"><span id="placeTag">
+      <select id="place" aria-label="いる場所" style="background:none;border:0;font-weight:700;font-size:13px">
+        <option>海辺</option><option>通学路</option><option>駅前</option><option>公園</option><option>大学キャンパス</option><option>自分の部屋</option><option>ライブ会場</option>
+      </select></span><span id="timeTag"></span></div>
+    <input class="file" id="photoIn" type="file" accept="image/*" capture="environment" aria-label="景色の写真">
+  </div>
+  <div class="ask">
+    <label for="mood">いまの気分は？</label>
+    <div class="field">
+      <input id="mood" maxlength="60" placeholder="ひとことで" autocomplete="off">
+      <button class="send" id="go" aria-label="この瞬間の曲をつくる"><svg viewBox="0 0 24 24" fill="none" stroke="#2a1206" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg></button>
+    </div>
+    <div class="chips" id="chips"></div>
+  </div>
+</section>
+
+<style>
+.read{position:relative;flex:1;overflow:hidden}
+.read img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.55) saturate(1.1)}
+.scan{position:absolute;left:0;right:0;height:120px;background:linear-gradient(180deg,transparent,#46cdbd55 85%,#b8fff4);border-bottom:2px solid #b8fff4;top:-120px}
+.tags{position:absolute;left:20px;right:20px;top:90px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.tags span{background:#0b0a18cc;border:1px solid #46cdbd88;color:#dffcf8;padding:8px 16px;border-radius:14px;font-weight:700;font-size:18px;opacity:0;transform:translateY(8px)}
+.tags span b{color:var(--sea);font-size:12px;display:block;font-weight:700;letter-spacing:.06em}
+.status{position:absolute;left:0;right:0;bottom:60px;text-align:center}
+.status p{font-weight:900;font-size:20px}
+.status small{color:#d9d2f2;font-size:13px}
+.wave{display:flex;gap:5px;justify-content:center;align-items:center;height:46px;margin-bottom:12px}
+.wave i{width:6px;border-radius:3px;background:var(--acc);height:8px}
+</style>
+<section class="scr" id="sRead">
+  <div class="read">
+    <img id="readImg" alt="">
+    <div class="scan" id="scan"></div>
+    <div class="tags" id="tags"></div>
+    <div class="status"><div class="wave" id="wave1"></div><p id="stText">景色を読み取っています</p><small id="stSub">光・天気・時間・気分</small></div>
+  </div>
+</section>
+
+<style>
+.play{position:relative;flex:1;display:flex;flex-direction:column;padding:16px 22px 22px;overflow:hidden}
+.glow{position:absolute;inset:-20%;filter:blur(60px);opacity:.75;z-index:0}
+.play>*:not(.glow){position:relative;z-index:1}
+.ptop{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#efe8ff;font-weight:700}
+.ptop button{width:40px;height:40px;border-radius:50%;background:#0004;display:grid;place-items:center;font-size:20px}
+.jwrap{position:relative;margin:16px auto 0;width:100%;max-width:380px}
+.jacket{width:100%;aspect-ratio:1;display:block;border-radius:20px;box-shadow:0 26px 60px #0009}
+.goneMsg{position:absolute;inset:0;display:grid;place-content:center;text-align:center;opacity:0;gap:6px}
+.goneMsg b{font-size:22px;font-weight:900}
+.goneMsg span{font-size:13px;color:#d9d2f2}
+.ttl{margin-top:20px}
+.ttl h2{font-size:30px;font-weight:900;line-height:1.2}
+.ttl p{color:#e8e0ff;font-size:14px;margin-top:4px}
+.lyric{margin-top:12px;font-size:17px;font-weight:700;color:#ffe2d4}
+.serial{display:inline-flex;margin-top:10px;padding:3px 12px;border-radius:999px;background:#0006;border:1px solid #46cdbd99;color:#bff7ef;font-size:12px;font-weight:700}
+.ctrl{margin-top:auto;display:flex;align-items:center;gap:18px;padding-top:16px}
+.ring{position:relative;width:84px;height:84px;flex:none}
+.ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring button{position:absolute;inset:9px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center}
+.ring button svg{position:static;transform:none;width:26px;height:26px}
+.left{flex:1}
+.left small{color:#e0d8f8;font-size:12px;display:block}
+.left b{font-size:28px;font-weight:900;letter-spacing:.02em}
+.left .bars{display:flex;gap:3px;align-items:flex-end;height:22px;margin-top:4px}
+.left .bars i{flex:1;background:#ffffffaa;border-radius:2px;height:3px}
+</style>
+<section class="scr" id="sPlay">
+  <div class="play">
+    <div class="glow" id="glow"></div>
+    <div class="ptop"><button id="back" aria-label="もどる">‹</button><span id="pmeta"></span><button id="demoBtn" aria-label="デモ操作">⋯</button></div>
+    <div class="jwrap"><canvas class="jacket" id="jacket" width="720" height="720"></canvas>
+      <div class="goneMsg" id="goneMsg"><b>この曲はもう聴けません</b><span>曲は消える。余韻だけが残る。</span></div></div>
+    <div class="ttl"><h2 id="title"></h2><p id="sub"></p></div>
+    <p class="lyric" id="lyric"></p>
+    <div><span class="serial" id="serial"></span> <span class="serial hide" id="madeBy" style="border-color:#ff8a5c99;color:#ffd9c7">♪ IrukaDarkで生成</span></div>
+    <div class="ctrl">
+      <div class="ring"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="39" fill="none" stroke="#ffffff2a" stroke-width="4"/><circle id="ringArc" cx="42" cy="42" r="39" fill="none" stroke="#ff8a5c" stroke-width="4" stroke-linecap="round" stroke-dasharray="245" stroke-dashoffset="0"/></svg>
+        <button id="playBtn" aria-label="再生"><svg id="icoPlay" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button></div>
+      <div class="left"><small id="leftLabel">聴けるのは、あと</small><b id="left">15:00</b><div class="bars" id="bars"></div></div>
+    </div>
+    <div id="demoMenu" class="hide" style="position:absolute;right:16px;top:60px;background:#0b0a18f0;border:1px solid var(--line);border-radius:14px;padding:6px;z-index:3">
+      <button id="leaveBtn" style="display:block;padding:10px 14px">デモ：この場所を離れる</button>
+      <button id="skipBtn" style="display:block;padding:10px 14px">デモ：時間を進める</button>
+      <label style="display:block;padding:10px 14px;font-size:14px">IrukaDarkの曲を使う<input type="file" id="audioIn" accept="audio/*" style="display:block;font-size:12px;margin-top:4px"></label>
+    </div>
+  </div>
+</section>
+
+<style>
+.logv{flex:1;overflow-y:auto;padding:0 16px 24px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:8px}
+.grid article{background:var(--card);border-radius:18px;overflow:hidden;border:1px solid var(--line)}
+.grid img{width:100%;aspect-ratio:1;object-fit:cover;display:block;filter:grayscale(.85) brightness(.55)}
+.grid div{padding:10px 12px 12px}
+.grid h3{font-size:15px;font-weight:900}
+.grid .q{color:#ffe2d4;font-size:13px;font-weight:700;margin-top:4px}
+.grid p{font-size:11px;color:var(--mute);margin-top:6px;line-height:1.5}
+.empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:60px 0}
+</style>
+<section class="scr" id="sLog">
+  <div class="top"><div class="logo">記録<small>もう二度と聴けない曲たち</small></div><button class="pill" id="logBack">曲をつくる</button></div>
+  <div class="logv"><div class="grid" id="grid"></div></div>
+</section>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const fmt=d=>`${d.getFullYear()}/${pad(d.getMonth()+1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const hm=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const slot=h=>h<5?'深夜':h<7?'夜明け':h<11?'朝':h<15?'昼':h<16?'午後':h<18?'夕暮れ':h<21?'夜':'深夜';
+const ease=t=>t<0?0:t>1?1:1-(1-t)**3;
+function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const show=id=>{document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id))};
+
+const MOODS=['ちょっと寂しい','落ち着いてる','わくわく','疲れた','エモい','前向き'];
+$('chips').innerHTML=MOODS.map(m=>`<button type="button">${m}</button>`).join('');
+$('chips').onclick=e=>{if(e.target.tagName==='BUTTON'){$('mood').value=e.target.textContent;$('mood').focus()}};
+$('wave1').innerHTML='<i></i>'.repeat(14);$('bars').innerHTML='<i></i>'.repeat(28);
+const tick=()=>{const d=new Date();$('timeTag').textContent=slot(d.getHours())+' '+hm(d)};tick();setInterval(tick,15000);
+
+let photoBlob=null,photoURL='',audioBlob=null,cur=null,ctx=null,playing=null,audioEl=null;
+$('photoIn').onchange=e=>{const f=e.target.files[0];if(f)setPhoto(f)};
+async function setPhoto(f){photoBlob=await shrink(f);if(photoURL)URL.revokeObjectURL(photoURL);photoURL=URL.createObjectURL(photoBlob);
+  $('finder').querySelectorAll('img').forEach(i=>i.remove());const im=new Image();im.src=photoURL;im.alt='撮った景色';$('finder').prepend(im);$('ph').classList.add('hide')}
+function shrink(f){return new Promise(res=>{const im=new Image();im.onload=()=>{const s=Math.min(1,1280/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.toBlob(b=>res(b||f),'image/jpeg',.88)};im.onerror=()=>res(f);im.src=URL.createObjectURL(f)})}
+$('audioIn').onchange=e=>{audioBlob=e.target.files[0]||null};
+
+/* AI */
+const samplerP=window.claude?claude.use('sample'):Promise.resolve(null);
+async function readScene(place,mood,d){
+  const sample=await samplerP.catch(()=>null);if(!sample)return null;
+  const prompt=`あなたは、景色と時間と気分から「その瞬間だけの曲」を設計する作曲家です。写真（あれば）と情報を読み取り、JSONだけを返してください。
+場所: ${place}
+日時: ${fmt(d)}（${slot(d.getHours())}）
+気分: ${mood||'（未入力）'}
+{"tags":["景色や光の特徴を4つ、各8字以内"],"scene":"景色を25字以内","weather":"晴れ/曇り/雨/雪/夜など","title":"曲名（日本語12字以内、詩的に）","lyric":"口ずさめる一節（日本語18字以内）","mood":"雰囲気10字以内","bpm":60〜128の整数,"scale":"major|minor|pentatonic|dorian","energy":0〜1,"colors":["#rrggbb","#rrggbb","#rrggbb"]}`;
+  const opts={modelTier:'quick',cache:false};
+  try{if(photoBlob&&(await sample.limits()).images)opts.images=[photoBlob]}catch(e){}
+  const v=await sample.json(prompt,opts);return v&&typeof v==='object'?v:null;
+}
+function fallback(place,mood,d,r){
+  const sad=/寂|疲|悲|雨|眠|エモ/.test(mood),up=/わく|前向|楽|嬉|元気/.test(mood),s=slot(d.getHours());
+  const pal={'夕暮れ':['#ff8a5c','#7a3d6b','#2b2160'],'夜':['#1b2a6b','#6c7bd9','#ffd27a'],'深夜':['#0b0d24','#3d3a8c','#9be7ff'],'朝':['#ffe3a3','#8fd3f4','#3d5a99'],'夜明け':['#f7b2c4','#7d8fd1','#2b2160'],'昼':['#7fd8f0','#3cc4b4','#2b5f8a'],'午後':['#ffcf8a','#3cc4b4','#5a4fa0']}[s];
+  const w=['ゆらめき','あしあと','こがね','しおさい','ひかり','とおりみち'];
+  return{tags:[place,s,mood?mood.slice(0,8):'しずか','いまだけ'],scene:place+'の'+s,weather:'—',title:place+'の'+w[Math.floor(r()*w.length)],lyric:'いまだけ ここだけ きみだけ',mood:sad?'しずか':up?'あかるい':'おだやか',bpm:sad?74:up?116:92,scale:sad?'minor':up?'major':'pentatonic',energy:sad?.3:up?.8:.5,colors:pal};
+}
+
+/* IrukaDark presets (demo: pre-generated with IrukaDark) */
+const PRESETS={
+ sad:{re:/寂|さみし|淋|切な|エモ/,song:'songs/song_sad.mp3',jacket:'jackets/jacket_sad.jpg',title:'しおさいの余白',lyric:'波が消すまで ここにいる',mood:'寂しくて穏やか',bpm:75,scale:'pentatonic',colors:['#ff8a5c','#7a3d6b','#2b2160']},
+ happy:{re:/わく|楽し|前向|嬉|元気|ワク/,song:'songs/song_happy.mp3',jacket:'jackets/jacket_happy.jpg',title:'波間のスキップ',lyric:'足あとが 光になる',mood:'わくわく',bpm:110,scale:'major',colors:['#ffb347','#ff6a3d','#7a2e5a']},
+ calm:{re:/落ち着|穏|ぼんやり|のんびり|凪|疲/,song:'songs/song_calm.mp3',jacket:'jackets/jacket_calm.jpg',title:'凪のひととき',lyric:'なにもない ただ凪いでいる',mood:'落ち着いている',bpm:65,scale:'pentatonic',colors:['#f6b8c8','#8fd3e0','#5a6fa8']}};
+function pickPreset(place,mood){if(place!=='海辺')return null;for(const k of ['sad','happy','calm'])if(PRESETS[k].re.test(mood))return PRESETS[k];return null}
+const loadImg=src=>new Promise(res=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>res(null);im.src=src});
+
+/* jacket */
+function drawJacket(p,seed){
+  const r=rng(seed^0x9e37),c=$('jacket'),g=c.getContext('2d'),W=720,[a,b,k]=p.colors;
+  const gr=g.createLinearGradient(0,0,0,W);gr.addColorStop(0,k);gr.addColorStop(.55,b);gr.addColorStop(1,a);g.fillStyle=gr;g.fillRect(0,0,W,W);
+  if(cur.art){g.drawImage(cur.art,0,0,W,W)}
+  else{
+  if(cur.img){g.save();g.globalAlpha=.55;g.globalCompositeOperation='luminosity';const im=cur.img,s=Math.max(W/im.width,W/im.height);g.drawImage(im,(W-im.width*s)/2,(W-im.height*s)/2,im.width*s,im.height*s);g.restore()}
+  const sun=g.createRadialGradient(W*.68,W*.42,0,W*.68,W*.42,W*.2);sun.addColorStop(0,'#fff6dd');sun.addColorStop(.5,a+'cc');sun.addColorStop(1,a+'00');g.fillStyle=sun;g.fillRect(0,0,W,W);
+  for(let i=0;i<9;i++){g.globalAlpha=.08+r()*.22;g.strokeStyle='#fff';g.lineWidth=1.5+r()*3;g.beginPath();const y=W*.58+i*24;g.moveTo(0,y);for(let x=0;x<=W;x+=24)g.lineTo(x,y+Math.sin(x/(50+r()*50)+i)*(5+r()*10));g.stroke()}
+  }
+  g.globalAlpha=1;const sh=g.createLinearGradient(0,W*.6,0,W);sh.addColorStop(0,'#0000');sh.addColorStop(1,'#000a');g.fillStyle=sh;g.fillRect(0,W*.6,W,W*.4);
+  g.fillStyle='#fff';g.font='900 50px "Zen Kaku Gothic New","Noto Sans CJK JP",sans-serif';g.fillText(p.title,40,W-84,W-80);
+  g.font='700 20px "Zen Kaku Gothic New","Noto Sans CJK JP",sans-serif';g.globalAlpha=.8;g.fillText(cur.serial+'   '+cur.when,40,W-44,W-80);g.globalAlpha=1;
+  $('glow').style.background=`radial-gradient(circle at 30% 20%,${b},transparent 60%),radial-gradient(circle at 80% 70%,${a},transparent 55%),${k}`;
+}
+
+/* music */
+const SC={major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10],pentatonic:[0,2,4,7,9],dorian:[0,2,3,5,7,9,10]};
+const PR={major:[[0,4,7],[7,11,14],[9,12,16],[5,9,12]],minor:[[0,3,7],[8,12,15],[3,7,10],[10,14,17]],pentatonic:[[0,4,7],[9,12,16],[5,9,12],[7,11,14]],dorian:[[0,3,7],[5,9,12],[0,3,7],[10,14,17]]};
+const hz=m=>440*2**((m-69)/12);
+function compose(p,seed){const r=rng(seed),sc=SC[p.scale]||SC.pentatonic,base=55+Math.floor(r()*7),bpm=Math.max(60,Math.min(128,p.bpm|0||90)),beat=60/bpm,prog=(PR[p.scale]||PR.pentatonic).slice();if(r()>.5)prog.push(prog.splice(1,1)[0]);
+  const m=[];let d=Math.floor(r()*sc.length);for(let i=0;i<8;i++){d=Math.max(0,Math.min(sc.length*2-1,d+[-2,-1,-1,0,1,1,2][Math.floor(r()*7)]));m.push({deg:d,len:r()<.3?1:.5,rest:r()<.15})}
+  return{r,sc,base,beat,bars:16,prog,ph:[m,m.map((n,i)=>i<5?n:{...n,deg:Math.max(0,n.deg+(i%2?-1:1))})],energy:Math.max(0,Math.min(1,+p.energy||.5))}}
+function voice(t0,f,dur,type,gain,dest,att=.02,rel=.3){const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(gain,t0+att);g.gain.setTargetAtTime(0,t0+dur,rel/3);o.connect(g).connect(dest);o.start(t0);o.stop(t0+dur+rel+.1)}
+function kick(t,e){const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(45,t+.15);g.gain.setValueAtTime(.3*e,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.3)}
+function playSong(s){ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();
+  const out=ctx.createGain();out.gain.value=.8;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2400+s.energy*3000;const dl=ctx.createDelay();dl.delayTime.value=s.beat*.75;const fb=ctx.createGain();fb.gain.value=.3;dl.connect(fb).connect(dl);lp.connect(out);lp.connect(dl);dl.connect(out);out.connect(ctx.destination);
+  const t0=ctx.currentTime+.15,{beat,bars,prog,sc,base,r}=s,bl=beat*4;
+  for(let b=0;b<bars;b++){const t=t0+b*bl,ch=prog[b%prog.length],sec=b<4?0:b<12?1:2;
+    ch.forEach(n=>voice(t,hz(base+n),bl*.95,'triangle',.05,lp,.4,1.2));voice(t,hz(base-12+ch[0]),beat*1.8,'sine',.18,lp,.01,.3);voice(t+beat*2,hz(base-12+ch[0]),beat*1.8,'sine',.14,lp,.01,.3);
+    if(sec>=1&&s.energy>.35)for(let k=0;k<4;k++)kick(t+k*beat,s.energy);
+    if(sec>=1){const ph=s.ph[Math.floor(b/2)%2],half=b%2?ph.slice(4):ph.slice(0,4),tot=half.reduce((a,x)=>a+x.len,0);let tt=t;half.forEach(n=>{const dd=n.len/tot*4*beat;if(!n.rest){const m=base+12+Math.floor(n.deg/sc.length)*12+sc[n.deg%sc.length];voice(tt,hz(m),dd*.9,'sine',.12,lp,.01,.25);voice(tt,hz(m)*2,dd*.5,'triangle',.025,lp,.01,.2)}tt+=dd})}
+    if(b%4===3)voice(t+beat*3,hz(base+24+sc[Math.floor(r()*sc.length)]),beat,'sine',.05,lp,.01,1.5)}
+  const dur=bars*bl+2;out.gain.setValueAtTime(.8,t0+dur-4);out.gain.linearRampToValueAtTime(0,t0+dur);
+  return{dur,stop(){try{out.gain.cancelScheduledValues(ctx.currentTime);out.gain.setTargetAtTime(0,ctx.currentTime,.4);setTimeout(()=>out.disconnect(),2000)}catch(e){}}}}
+
+/* animation loop */
+const A={read:null,play:0,vanish:null};
+function loop(now){
+  if(A.read){const t=(now-A.read.t0)/1000;$('scan').style.top=(((t*0.45)%1.3)*120-20)+'%';
+    [...$('tags').children].forEach((el,i)=>{const k=ease((t-0.6-i*0.55)/0.45);el.style.opacity=k;el.style.transform=`translateY(${(1-k)*8}px)`});
+    [...$('wave1').children].forEach((el,i)=>el.style.height=(8+Math.abs(Math.sin(t*3+i*.6))*30*(A.read.compose?1:.35))+'px')}
+  if(cur&&!cur.gone){const ms=Math.max(0,cur.limit-(Date.now()-cur.created));$('left').textContent=pad(Math.floor(ms/60000))+':'+pad(Math.floor(ms/1000)%60);
+    $('ringArc').style.strokeDashoffset=245*(1-ms/cur.limit);if(ms<=0)vanish();
+    const pl=!!playing;[...$('bars').children].forEach((el,i)=>el.style.height=(pl?3+Math.abs(Math.sin(now/260+i*.7)*Math.cos(now/410+i*.3))*19:3)+'px')}
+  if(A.vanish){const t=(now-A.vanish)/1000,k=ease(t/4.2);$('jacket').style.opacity=1-k;$('jacket').style.filter=`blur(${k*10}px) grayscale(${k})`;$('jacket').style.transform=`scale(${1-k*.04})`;
+    $('goneMsg').style.opacity=ease((t-2.8)/1.4);$('glow').style.opacity=.75*(1-k*.7);[$('title'),$('sub'),$('serial')].forEach(e=>e.style.opacity=1-k*.5);
+    if(t>4.5){A.vanish=null}}
+  requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+/* flow */
+$('go').onclick=async()=>{
+  const d=new Date(),place=$('place').value,mood=$('mood').value.trim();
+  const seed=hash(place+'|'+mood+'|'+d.getTime()+'|'+(photoBlob?photoBlob.size:0)+'|'+Math.random()),r=rng(seed);
+  $('readImg').src=photoURL||'';$('tags').innerHTML='';$('stText').textContent='景色を読み取っています';$('stSub').textContent='光・天気・時間・気分';
+  show('sRead');A.read={t0:performance.now(),compose:false};
+  const minWait=new Promise(res=>setTimeout(res,3200));
+  let p=null,ai=false;try{p=await readScene(place,mood,d);ai=!!p}catch(e){}
+  const fb=fallback(place,mood,d,r);p=Object.assign({},fb,p||{});
+  const pre=pickPreset(place,mood);if(pre){['title','lyric','mood','bpm','scale','colors'].forEach(k=>p[k]=pre[k])}
+  if(!Array.isArray(p.colors)||p.colors.length<3||!p.colors.every(c=>/^#[0-9a-f]{6}$/i.test(c)))p.colors=fb.colors;
+  if(!Array.isArray(p.tags)||!p.tags.length)p.tags=fb.tags;
+  ['title','lyric','scene','weather','mood'].forEach(k=>p[k]=String(p[k]||fb[k]).slice(0,30));
+  const labels=['景色','光','時間','気分'];
+  $('tags').innerHTML=p.tags.slice(0,4).map((t,i)=>`<span><b>${labels[i]||'特徴'}</b></span>`).join('');
+  [...$('tags').children].forEach((el,i)=>el.append(String(p.tags[i]).slice(0,10)));
+  A.read.t0=performance.now()-300;
+  await minWait;$('stText').textContent='あなただけの一曲を作曲しています';$('stSub').textContent=`${p.mood} ・ ${p.bpm|0} BPM`;A.read.compose=true;
+  await new Promise(res=>setTimeout(res,2600));
+  const serial='No.'+seed.toString(16).toUpperCase().padStart(8,'0').replace(/(.{4})/,'$1-');
+  cur={p,seed,serial,place,mood,when:fmt(d),created:Date.now(),limit:15*60*1000,ai,img:null,gone:false,pre,art:pre?await loadImg(pre.jacket):null};
+  if(photoURL)cur.img=await new Promise(res=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>res(null);im.src=photoURL});
+  cur.song=compose(p,seed);await document.fonts.ready.catch(()=>{});drawJacket(p,seed);
+  $('pmeta').textContent=`${place} ・ ${slot(d.getHours())} ${hm(d)}`;$('title').textContent=p.title;$('sub').textContent=`${p.scene} ・ ${p.weather}`;
+  $('lyric').textContent='「'+p.lyric+'」';$('serial').textContent=serial+'　世界でこの1曲だけ';
+  $('madeBy').classList.toggle('hide',!pre);
+  ['jacket','goneMsg','glow','title','sub','serial'].forEach(id=>{$(id).style.opacity='';$(id).style.filter='';$(id).style.transform=''});$('goneMsg').style.opacity=0;
+  $('leftLabel').textContent='聴けるのは、あと';$('left').parentElement.style.opacity='';
+  A.read=null;show('sPlay');
+};
+$('playBtn').onclick=()=>{if(!cur||cur.gone)return;if(playing){stopPlay();return}
+  const src=audioBlob?URL.createObjectURL(audioBlob):(cur.pre?cur.pre.song:null);
+  if(src){audioEl=new Audio(src);audioEl.play().catch(()=>{});const el=audioEl;playing={stop(){let v=el.volume;const iv=setInterval(()=>{v-=.08;if(v<=0){clearInterval(iv);el.pause()}else el.volume=v},80)}};audioEl.onended=stopPlay}
+  else{playing=playSong(cur.song);playing.tm=setTimeout(stopPlay,playing.dur*1000)}
+  $('icoPlay').innerHTML='<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>';$('playBtn').setAttribute('aria-label','一時停止')};
+function stopPlay(){if(!playing)return;clearTimeout(playing.tm);playing.stop();playing=null;$('icoPlay').innerHTML='<path d="M8 5v14l11-7z"/>';$('playBtn').setAttribute('aria-label','再生')}
+function vanish(){if(!cur||cur.gone)return;cur.gone=true;stopPlay();A.vanish=performance.now();$('left').textContent='00:00';$('ringArc').style.strokeDashoffset=245;
+  $('leftLabel').textContent=cur.left?'この場所を離れました':'時間が過ぎました';
+  const rec={title:cur.p.title,lyric:cur.p.lyric,place:cur.place,when:cur.when,serial:cur.serial,img:(()=>{try{return $('jacket').toDataURL('image/jpeg',.6)}catch(e){return ''}})()};
+  const l=load();l.unshift(rec);try{localStorage.setItem('hitofushi2',JSON.stringify(l.slice(0,30)))}catch(e){}renderLog()}
+$('demoBtn').onclick=()=>$('demoMenu').classList.toggle('hide');
+$('leaveBtn').onclick=()=>{$('demoMenu').classList.add('hide');if(cur){cur.left=true;vanish()}};
+$('skipBtn').onclick=()=>{$('demoMenu').classList.add('hide');if(cur)cur.created=Date.now()-(cur.limit-3000)};
+$('back').onclick=()=>{stopPlay();show('sShoot')};
+function load(){try{return JSON.parse(localStorage.getItem('hitofushi2')||'[]')}catch(e){return[]}}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function renderLog(){const l=load();$('logCount').textContent=l.length;
+  $('grid').innerHTML=l.length?l.map(x=>`<article><img alt="" src="${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x.img)?x.img:''}"><div><h3>${esc(x.title)}</h3><p class="q">「${esc(x.lyric)}」</p><p>${esc(x.place)}<br>${esc(x.when)}<br>${esc(x.serial)}</p></div></article>`).join(''):'<p class="empty">まだ記録はありません。<br>どこかで、最初の一曲を。</p>'}
+renderLog();
+$('toLog').onclick=()=>show('sLog');$('logBack').onclick=()=>show(cur&&!cur.gone?'sPlay':'sShoot');
+window.__demo={setPhoto,vanish:()=>{if(cur){cur.left=true;vanish()}},togglePlay:()=>$('playBtn').click(),setLeft:ms=>{if(cur)cur.created=Date.now()-(cur.limit-ms)}};
+}
+</script>
+</body>
+</html>
