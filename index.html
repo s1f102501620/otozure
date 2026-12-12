@@ -61,7 +61,7 @@ button{cursor:pointer;border:0;background:none}
     <i class="corner c1"></i><i class="corner c2"></i><i class="corner c3"></i><i class="corner c4"></i>
     <div class="meta-on"><span id="placeTag">
       <select id="place" aria-label="いる場所" style="background:none;border:0;font-weight:700;font-size:13px">
-        <option>海辺</option><option>通学路</option><option>駅前</option><option>公園</option><option>大学キャンパス</option><option>自分の部屋</option><option>ライブ会場</option>
+        <option value="auto" selected>AIが判定</option><option>海辺</option><option>街なか</option><option>公園</option><option>自然の中</option><option>大学キャンパス</option><option>自分の部屋</option><option>ライブ会場</option><option>通学路</option>
       </select></span><span id="timeTag"></span></div>
     <input class="file" id="photoIn" type="file" accept="image/*" capture="environment" aria-label="景色の写真">
   </div>
@@ -123,6 +123,8 @@ button{cursor:pointer;border:0;background:none}
 .left b{font-size:28px;font-weight:900;letter-spacing:.02em}
 .left .bars{display:flex;gap:3px;align-items:flex-end;height:22px;margin-top:4px}
 .left .bars i{flex:1;background:#ffffffaa;border-radius:2px;height:3px}
+.left .geo{margin-top:6px;font-size:12px;color:#bff7ef;font-weight:700}
+.left .geo.warn{color:#ffd9c7}
 </style>
 <section class="scr" id="sPlay">
   <div class="play">
@@ -132,11 +134,11 @@ button{cursor:pointer;border:0;background:none}
       <div class="goneMsg" id="goneMsg"><b>この曲はもう聴けません</b><span>曲は消える。余韻だけが残る。</span></div></div>
     <div class="ttl"><h2 id="title"></h2><p id="sub"></p></div>
     <p class="lyric" id="lyric"></p>
-    <div><span class="serial" id="serial"></span> <span class="serial hide" id="madeBy" style="border-color:#ff8a5c99;color:#ffd9c7">♪ IrukaDarkで生成</span></div>
+    <div><span class="serial" id="serial"></span> <span class="serial hide" id="madeBy" style="border-color:#ff8a5c99;color:#ffd9c7">♪ IrukaDarkで生成</span> <span class="serial hide" id="aiBy" style="border-color:#a9a1c999;color:#e6e0ff"></span></div>
     <div class="ctrl">
       <div class="ring"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="39" fill="none" stroke="#ffffff2a" stroke-width="4"/><circle id="ringArc" cx="42" cy="42" r="39" fill="none" stroke="#ff8a5c" stroke-width="4" stroke-linecap="round" stroke-dasharray="245" stroke-dashoffset="0"/></svg>
         <button id="playBtn" aria-label="再生"><svg id="icoPlay" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button></div>
-      <div class="left"><small id="leftLabel">聴けるのは、あと</small><b id="left">15:00</b><div class="bars" id="bars"></div></div>
+      <div class="left"><small id="leftLabel">聴けるのは、あと</small><b id="left">15:00</b><div class="bars" id="bars"></div><small id="geoLine" class="geo"></small></div>
     </div>
     <div id="demoMenu" class="hide" style="position:absolute;right:16px;top:60px;background:#0b0a18f0;border:1px solid var(--line);border-radius:14px;padding:6px;z-index:3">
       <button id="leaveBtn" style="display:block;padding:10px 14px">デモ：この場所を離れる</button>
@@ -155,6 +157,7 @@ button{cursor:pointer;border:0;background:none}
 .grid h3{font-size:15px;font-weight:900}
 .grid .q{color:#ffe2d4;font-size:13px;font-weight:700;margin-top:4px}
 .grid p{font-size:11px;color:var(--mute);margin-top:6px;line-height:1.5}
+.grid a{color:var(--sea);font-weight:700}
 .empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:60px 0}
 </style>
 <section class="scr" id="sLog">
@@ -182,7 +185,7 @@ $('wave1').innerHTML='<i></i>'.repeat(14);$('bars').innerHTML='<i></i>'.repeat(2
 const tick=()=>{const d=new Date();$('timeTag').textContent=slot(d.getHours())+' '+hm(d)};tick();setInterval(tick,15000);
 
 let photoBlob=null,photoURL='',audioBlob=null,cur=null,ctx=null,playing=null,audioEl=null;
-$('photoIn').onchange=e=>{const f=e.target.files[0];if(f)setPhoto(f)};
+$('photoIn').onchange=e=>{const f=e.target.files[0];if(f){setPhoto(f);if(!window.claude)vision().catch(()=>{})}};
 async function setPhoto(f){photoBlob=await shrink(f);if(photoURL)URL.revokeObjectURL(photoURL);photoURL=URL.createObjectURL(photoBlob);
   $('finder').querySelectorAll('img').forEach(i=>i.remove());const im=new Image();im.src=photoURL;im.alt='撮った景色';$('finder').prepend(im);$('ph').classList.add('hide')}
 function shrink(f){return new Promise(res=>{const im=new Image();im.onload=()=>{const s=Math.min(1,1280/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.toBlob(b=>res(b||f),'image/jpeg',.88)};im.onerror=()=>res(f);im.src=URL.createObjectURL(f)})}
@@ -193,10 +196,10 @@ const samplerP=window.claude?claude.use('sample'):Promise.resolve(null);
 async function readScene(place,mood,d){
   const sample=await samplerP.catch(()=>null);if(!sample)return null;
   const prompt=`あなたは、景色と時間と気分から「その瞬間だけの曲」を設計する作曲家です。写真（あれば）と情報を読み取り、JSONだけを返してください。
-場所: ${place}
+場所: ${place==='auto'?'写真から判断してください（海辺/街なか/公園/自然の中/大学キャンパス/自分の部屋/ライブ会場/通学路 のどれか）':place}
 日時: ${fmt(d)}（${slot(d.getHours())}）
 気分: ${mood||'（未入力）'}
-{"tags":["景色や光の特徴を4つ、各8字以内"],"scene":"景色を25字以内","weather":"晴れ/曇り/雨/雪/夜など","title":"曲名（日本語12字以内、詩的に）","lyric":"口ずさめる一節（日本語18字以内）","mood":"雰囲気10字以内","bpm":60〜128の整数,"scale":"major|minor|pentatonic|dorian","energy":0〜1,"colors":["#rrggbb","#rrggbb","#rrggbb"]}`;
+{"place":"場所（上の候補から1つ）","tags":["景色や光の特徴を4つ、各8字以内"],"scene":"景色を25字以内","weather":"晴れ/曇り/雨/雪/夜など","title":"曲名（日本語12字以内、詩的に）","lyric":"口ずさめる一節（日本語18字以内）","mood":"雰囲気10字以内","bpm":60〜128の整数,"scale":"major|minor|pentatonic|dorian","energy":0〜1,"colors":["#rrggbb","#rrggbb","#rrggbb"]}`;
   const opts={modelTier:'quick',cache:false};
   try{if(photoBlob&&(await sample.limits()).images)opts.images=[photoBlob]}catch(e){}
   const v=await sample.json(prompt,opts);return v&&typeof v==='object'?v:null;
@@ -207,6 +210,51 @@ function fallback(place,mood,d,r){
   const w=['ゆらめき','あしあと','こがね','しおさい','ひかり','とおりみち'];
   return{tags:[place,s,mood?mood.slice(0,8):'しずか','いまだけ'],scene:place+'の'+s,weather:'—',title:place+'の'+w[Math.floor(r()*w.length)],lyric:'いまだけ ここだけ きみだけ',mood:sad?'しずか':up?'あかるい':'おだやか',bpm:sad?74:up?116:92,scale:sad?'minor':up?'major':'pentatonic',energy:sad?.3:up?.8:.5,colors:pal};
 }
+
+/* in-browser vision: TensorFlow.js + MobileNet v2 (ImageNet), no API key, runs on the device */
+const SCENES={"海辺":[144,146,150,437,445,449,460,472,484,510,536,554,576,625,628,693,718,780,814,842,871,913,914,973,975,976,977,978],"自然の中":[672,947,958,970,972,974,979,980,984,985,987,990,996,998],"街なか":[415,424,454,466,467,468,498,509,511,547,582,609,627,637,654,656,665,670,671,675,704,705,707,734,762,779,788,817,829,860,864,865,870,874,877,886,919,920],"公園":[448,562,580,621,646,703,706,716,738,825,843,912],"自分の部屋":[453,504,508,526,527,532,534,548,550,559,564,598,619,620,648,651,664,673,681,721,750,753,760,765,782,794,797,799,811,831,846,850,851,859,876,892,894,896,905,968],"大学キャンパス":[400,442,446,497,538,617,624,663,667,682,698,727,745,873],"ライブ会場":[401,402,420,486,513,541,546,558,566,577,579,593,632,641,642,650,683,699,776,818,819,854,875,881,889]};
+const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.append(s)});
+const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+let visionP=null;
+function vision(){return visionP||(visionP=(async()=>{
+  if(!window.tf)await loadScript('vendor/tf.min.js');await tf.ready();
+  const [model,classes]=await Promise.all([tf.loadGraphModel('model/mobilenet_v2/model.json'),fetch('model/mobilenet_v2/classes.json').then(r=>r.json())]);
+  tf.tidy(()=>model.predict(tf.zeros([1,224,224,3])));return{model,classes}})().catch(e=>{visionP=null;throw e}))}
+const blobImg=b=>new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=URL.createObjectURL(b)});
+async function lookScene(blob){
+  const [{model,classes},im]=await Promise.all([withTimeout(vision(),20000),blobImg(blob)]);
+  const pr=tf.tidy(()=>{const x=tf.browser.fromPixels(im).toFloat().mul(2/255).sub(1);
+    return tf.softmax(model.predict(tf.image.resizeBilinear(x,[224,224],true).expandDims(0)).slice([0,1],[-1,1000])).squeeze()});
+  const p=await pr.data();pr.dispose();
+  let top=0;for(let i=1;i<1000;i++)if(p[i]>p[top])top=i;
+  let place=null,score=0;for(const k in SCENES){const s=SCENES[k].reduce((a,i)=>a+p[i],0);if(s>score){score=s;place=k}}
+  return{place:score>=.12?place:null,score,label:classes[top],conf:p[top],light:lightOf(im)}}
+/* light: color analysis of the sky (upper part) and overall brightness */
+function lightOf(im){
+  const W=48,H=64,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0,W,H);
+  const d=g.getImageData(0,0,W,H).data;let V=0,n=0,sn=0,sS=0,sV=0,warm=0,blue=0;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,r=d[i]/255,gr=d[i+1]/255,b=d[i+2]/255,mx=Math.max(r,gr,b),mn=Math.min(r,gr,b),s=mx?(mx-mn)/mx:0;
+    let h=0;if(mx>mn){h=mx===r?(gr-b)/(mx-mn):mx===gr?(b-r)/(mx-mn)+2:(r-gr)/(mx-mn)+4;h=(h*60+360)%360}
+    V+=mx;n++;if(y<H*.4){sn++;sS+=s;sV+=mx;if(s>.28&&mx>.3&&(h<50||h>320))warm++;if(s>.2&&mx>.45&&h>185&&h<250)blue++}}
+  V/=n;const ss=sS/sn,sv=sV/sn;
+  if(V<.2)return'夜の暗さ';if(warm/sn>.3)return'夕焼け色';if(blue/sn>.35)return'青空';if(ss<.12&&sv>.55)return'曇り空';if(V<.35)return'うす暗い光';return'やわらかな光'}
+const LIGHT={'夜の暗さ':{w:'夜',pal:['#1b2a6b','#6c7bd9','#ffd27a']},'夕焼け色':{w:'夕焼け',pal:['#ff8a5c','#7a3d6b','#2b2160']},'青空':{w:'晴れ',pal:['#7fd8f0','#3cc4b4','#2b5f8a']},'曇り空':{w:'曇り',pal:['#d6d2e6','#8a86a8','#3a3856']},'うす暗い光':{w:'うす曇り',pal:['#9b8fd1','#4b4380','#1d1938']},'やわらかな光':{w:'おだやか',pal:['#ffe3a3','#8fd3f4','#3d5a99']}};
+
+/* GPS: the song lives only within LIMIT_M of the spot where it was made */
+const LIMIT_M=100,rad=x=>x*Math.PI/180;
+function distM(a,b){const h=Math.sin(rad(b.lat-a.lat)/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(rad(b.lng-a.lng)/2)**2;return 2*6371000*Math.asin(Math.sqrt(h))}
+const toPos=p=>({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy});
+function getPos(){return new Promise(res=>{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>res(toPos(p)),()=>res(null),{enableHighAccuracy:true,timeout:12000,maximumAge:0})})}
+let geoWatch=null;
+const geoLine=(t,warn)=>{$('geoLine').textContent=t;$('geoLine').classList.toggle('warn',!!warn)};
+function stopGeo(){if(geoWatch!=null){navigator.geolocation.clearWatch(geoWatch);geoWatch=null}}
+function startGeo(c){stopGeo();
+  if(!c.origin){geoLine('位置情報オフ：時間がたつと消えます',true);return}
+  geoLine(`この場所から 0m ・ ${LIMIT_M}m離れると消えます`);let over=0;
+  geoWatch=navigator.geolocation.watchPosition(p=>{if(cur!==c||c.gone)return;const here=toPos(p),d=distM(c.origin,here);c.dist=d;
+    geoLine(`この場所から ${Math.round(d)}m ・ ${LIMIT_M}m離れると消えます`);
+    over=d-Math.min(here.acc,60)>LIMIT_M?over+1:0;if(over>=2){c.left=true;vanish()}},
+    ()=>{},{enableHighAccuracy:true,maximumAge:0,timeout:30000})}
 
 /* IrukaDark presets (demo: pre-generated with IrukaDark) */
 const PRESETS={
@@ -269,33 +317,44 @@ requestAnimationFrame(loop);
 
 /* flow */
 $('go').onclick=async()=>{
-  const d=new Date(),place=$('place').value,mood=$('mood').value.trim();
-  const seed=hash(place+'|'+mood+'|'+d.getTime()+'|'+(photoBlob?photoBlob.size:0)+'|'+Math.random()),r=rng(seed);
+  const d=new Date(),sel=$('place').value,mood=$('mood').value.trim();let place=sel==='auto'?'この場所':sel;
+  const posP=getPos();
+  const seed=hash(sel+'|'+mood+'|'+d.getTime()+'|'+(photoBlob?photoBlob.size:0)+'|'+Math.random()),r=rng(seed);
   $('readImg').src=photoURL||'';$('tags').innerHTML='';$('stText').textContent='景色を読み取っています';$('stSub').textContent='光・天気・時間・気分';
   show('sRead');A.read={t0:performance.now(),compose:false};
   const minWait=new Promise(res=>setTimeout(res,3200));
-  let p=null,ai=false;try{p=await readScene(place,mood,d);ai=!!p}catch(e){}
-  const fb=fallback(place,mood,d,r);p=Object.assign({},fb,p||{});
+  let p=null,ai=false,vis=null;try{p=await readScene(sel,mood,d);ai=!!p}catch(e){}
+  if(ai&&sel==='auto'&&typeof p.place==='string'&&p.place)place=p.place.slice(0,10);
+  if(!ai&&photoBlob){$('stSub').textContent='TensorFlow.js（MobileNet）で解析中';try{vis=await lookScene(photoBlob)}catch(e){vis=null}
+    if(vis&&sel==='auto'&&vis.place)place=vis.place}
+  const fb=fallback(place,mood,d,r);
+  if(vis){const L=LIGHT[vis.light];fb.tags=[place,vis.light,slot(d.getHours()),mood?mood.slice(0,8):'しずか'];fb.scene=place+'の'+vis.light;fb.weather=L.w;fb.colors=L.pal}
+  p=Object.assign({},fb,p||{});
   const pre=pickPreset(place,mood);if(pre){['title','lyric','mood','bpm','scale','colors'].forEach(k=>p[k]=pre[k])}
   if(!Array.isArray(p.colors)||p.colors.length<3||!p.colors.every(c=>/^#[0-9a-f]{6}$/i.test(c)))p.colors=fb.colors;
   if(!Array.isArray(p.tags)||!p.tags.length)p.tags=fb.tags;
   ['title','lyric','scene','weather','mood'].forEach(k=>p[k]=String(p[k]||fb[k]).slice(0,30));
   const labels=['景色','光','時間','気分'];
+  if(vis)$('stSub').textContent=`MobileNet: ${vis.label} ${Math.round(vis.conf*100)}% ・ 光: ${vis.light}`;
+  else if(!ai&&photoBlob)$('stSub').textContent='写真を読み取れませんでした';
+  else if(!ai)$('stSub').textContent='写真なし：時間と気分から作曲します';
   $('tags').innerHTML=p.tags.slice(0,4).map((t,i)=>`<span><b>${labels[i]||'特徴'}</b></span>`).join('');
   [...$('tags').children].forEach((el,i)=>el.append(String(p.tags[i]).slice(0,10)));
   A.read.t0=performance.now()-300;
   await minWait;$('stText').textContent='あなただけの一曲を作曲しています';$('stSub').textContent=`${p.mood} ・ ${p.bpm|0} BPM`;A.read.compose=true;
   await new Promise(res=>setTimeout(res,2600));
   const serial='No.'+seed.toString(16).toUpperCase().padStart(8,'0').replace(/(.{4})/,'$1-');
-  cur={p,seed,serial,place,mood,when:fmt(d),created:Date.now(),limit:15*60*1000,ai,img:null,gone:false,pre,art:pre?await loadImg(pre.jacket):null};
+  cur={p,seed,serial,place,mood,when:fmt(d),created:Date.now(),limit:15*60*1000,ai,vis,img:null,gone:false,pre,art:pre?await loadImg(pre.jacket):null};
+  cur.origin=await posP;
   if(photoURL)cur.img=await new Promise(res=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>res(null);im.src=photoURL});
   cur.song=compose(p,seed);await document.fonts.ready.catch(()=>{});drawJacket(p,seed);
   $('pmeta').textContent=`${place} ・ ${slot(d.getHours())} ${hm(d)}`;$('title').textContent=p.title;$('sub').textContent=`${p.scene} ・ ${p.weather}`;
   $('lyric').textContent='「'+p.lyric+'」';$('serial').textContent=serial+'　世界でこの1曲だけ';
   $('madeBy').classList.toggle('hide',!pre);
+  $('aiBy').textContent=ai?'🔍 AIが景色を読み取り':vis?`🔍 TensorFlow.js: ${vis.label} ${Math.round(vis.conf*100)}%`:'';$('aiBy').classList.toggle('hide',!ai&&!vis);
   ['jacket','goneMsg','glow','title','sub','serial'].forEach(id=>{$(id).style.opacity='';$(id).style.filter='';$(id).style.transform=''});$('goneMsg').style.opacity=0;
   $('leftLabel').textContent='聴けるのは、あと';$('left').parentElement.style.opacity='';
-  A.read=null;show('sPlay');
+  A.read=null;show('sPlay');startGeo(cur);
 };
 $('playBtn').onclick=()=>{if(!cur||cur.gone)return;if(playing){stopPlay();return}
   const src=audioBlob?URL.createObjectURL(audioBlob):(cur.pre?cur.pre.song:null);
@@ -303,9 +362,10 @@ $('playBtn').onclick=()=>{if(!cur||cur.gone)return;if(playing){stopPlay();return
   else{playing=playSong(cur.song);playing.tm=setTimeout(stopPlay,playing.dur*1000)}
   $('icoPlay').innerHTML='<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>';$('playBtn').setAttribute('aria-label','一時停止')};
 function stopPlay(){if(!playing)return;clearTimeout(playing.tm);playing.stop();playing=null;$('icoPlay').innerHTML='<path d="M8 5v14l11-7z"/>';$('playBtn').setAttribute('aria-label','再生')}
-function vanish(){if(!cur||cur.gone)return;cur.gone=true;stopPlay();A.vanish=performance.now();$('left').textContent='00:00';$('ringArc').style.strokeDashoffset=245;
+function vanish(){if(!cur||cur.gone)return;cur.gone=true;stopPlay();stopGeo();A.vanish=performance.now();$('left').textContent='00:00';$('ringArc').style.strokeDashoffset=245;
   $('leftLabel').textContent=cur.left?'この場所を離れました':'時間が過ぎました';
-  const rec={title:cur.p.title,lyric:cur.p.lyric,place:cur.place,when:cur.when,serial:cur.serial,img:(()=>{try{return $('jacket').toDataURL('image/jpeg',.6)}catch(e){return ''}})()};
+  geoLine(cur.left?(cur.dist?`作った場所から ${Math.round(cur.dist)}m 離れたので消えました`:'この場所を離れたので消えました'):'15分が過ぎたので消えました',true);
+  const rec={title:cur.p.title,lyric:cur.p.lyric,place:cur.place,when:cur.when,serial:cur.serial,why:cur.left?'left':'time',geo:cur.origin?[+cur.origin.lat.toFixed(5),+cur.origin.lng.toFixed(5)]:null,img:(()=>{try{return $('jacket').toDataURL('image/jpeg',.6)}catch(e){return ''}})()};
   const l=load();l.unshift(rec);try{localStorage.setItem('hitofushi2',JSON.stringify(l.slice(0,30)))}catch(e){}renderLog()}
 $('demoBtn').onclick=()=>$('demoMenu').classList.toggle('hide');
 $('leaveBtn').onclick=()=>{$('demoMenu').classList.add('hide');if(cur){cur.left=true;vanish()}};
@@ -314,7 +374,7 @@ $('back').onclick=()=>{stopPlay();show('sShoot')};
 function load(){try{return JSON.parse(localStorage.getItem('hitofushi2')||'[]')}catch(e){return[]}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function renderLog(){const l=load();$('logCount').textContent=l.length;
-  $('grid').innerHTML=l.length?l.map(x=>`<article><img alt="" src="${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x.img)?x.img:''}"><div><h3>${esc(x.title)}</h3><p class="q">「${esc(x.lyric)}」</p><p>${esc(x.place)}<br>${esc(x.when)}<br>${esc(x.serial)}</p></div></article>`).join(''):'<p class="empty">まだ記録はありません。<br>どこかで、最初の一曲を。</p>'}
+  $('grid').innerHTML=l.length?l.map(x=>`<article><img alt="" src="${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x.img)?x.img:''}"><div><h3>${esc(x.title)}</h3><p class="q">「${esc(x.lyric)}」</p><p>${esc(x.place)}<br>${esc(x.when)}<br>${esc(x.serial)}<br>${x.why==='left'?'この場所を離れて消えた':x.why==='time'?'時間が過ぎて消えた':''}${Array.isArray(x.geo)&&x.geo.every(Number.isFinite)?` ・ <a href="https://www.google.com/maps?q=${x.geo[0]},${x.geo[1]}" target="_blank" rel="noopener">地図</a>`:''}</p></div></article>`).join(''):'<p class="empty">まだ記録はありません。<br>どこかで、最初の一曲を。</p>'}
 renderLog();
 $('toLog').onclick=()=>show('sLog');$('logBack').onclick=()=>show(cur&&!cur.gone?'sPlay':'sShoot');
 window.__demo={setPhoto,vanish:()=>{if(cur){cur.left=true;vanish()}},togglePlay:()=>$('playBtn').click(),setLeft:ms=>{if(cur)cur.created=Date.now()-(cur.limit-ms)}};
