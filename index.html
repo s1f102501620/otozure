@@ -212,6 +212,7 @@ function fallback(place,mood,d,r){
 }
 
 /* in-browser vision: TensorFlow.js + MobileNet v2 (ImageNet), no API key, runs on the device */
+const PLACE_MIN=.4; /* 場所としての合計確率がこれ未満なら決めつけない */
 const SCENES={"海辺":[144,146,150,437,445,449,460,472,484,510,536,554,576,625,628,693,718,780,814,842,871,913,914,973,975,976,977,978],"自然の中":[672,947,958,970,972,974,979,980,984,985,987,990,996,998],"街なか":[415,424,454,466,467,468,498,509,511,547,582,609,627,637,654,656,665,670,671,675,704,705,707,734,762,779,788,817,829,860,864,865,870,874,877,886,919,920],"公園":[448,562,580,621,646,703,706,716,738,825,843,912],"自分の部屋":[453,504,508,526,527,532,534,548,550,559,564,598,619,620,648,651,664,673,681,721,750,753,760,765,782,794,797,799,811,831,846,850,851,859,876,892,894,896,905,968],"大学キャンパス":[400,442,446,497,538,617,624,663,667,682,698,727,745,873],"ライブ会場":[401,402,420,486,513,541,546,558,566,577,579,593,632,641,642,650,683,699,776,818,819,854,875,881,889]};
 const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.append(s)});
 const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
@@ -228,7 +229,7 @@ async function lookScene(blob){
   const p=await pr.data();pr.dispose();
   let top=0;for(let i=1;i<1000;i++)if(p[i]>p[top])top=i;
   let place=null,score=0;for(const k in SCENES){const s=SCENES[k].reduce((a,i)=>a+p[i],0);if(s>score){score=s;place=k}}
-  return{place:score>=.12?place:null,score,label:classes[top],conf:p[top],light:lightOf(im)}}
+  return{place:score>=PLACE_MIN?place:null,guess:place,score,label:classes[top],conf:p[top],light:lightOf(im)}}
 /* light: color analysis of the sky (upper part) and overall brightness */
 function lightOf(im){
   const W=48,H=64,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0,W,H);
@@ -335,7 +336,7 @@ $('go').onclick=async()=>{
   if(!Array.isArray(p.tags)||!p.tags.length)p.tags=fb.tags;
   ['title','lyric','scene','weather','mood'].forEach(k=>p[k]=String(p[k]||fb[k]).slice(0,30));
   const labels=['景色','光','時間','気分'];
-  if(vis)$('stSub').textContent=`MobileNet: ${vis.label} ${Math.round(vis.conf*100)}% ・ 光: ${vis.light}`;
+  if(vis)$('stSub').textContent=`MobileNet: ${vis.label} ${Math.round(vis.conf*100)}% ・ 光: ${vis.light}`+(sel==='auto'&&!vis.place?' ・ 場所は判定できず':'');
   else if(!ai&&photoBlob)$('stSub').textContent='写真を読み取れませんでした';
   else if(!ai)$('stSub').textContent='写真なし：時間と気分から作曲します';
   $('tags').innerHTML=p.tags.slice(0,4).map((t,i)=>`<span><b>${labels[i]||'特徴'}</b></span>`).join('');
