@@ -53,7 +53,7 @@ button{cursor:pointer;border:0;background:none}
 </style>
 <section class="scr on" id="sShoot">
   <div class="top">
-    <div class="logo">おとずれ<small>その場所が、あなたに一曲をくれる。 <span style="opacity:.6">v12</span></small></div>
+    <div class="logo">おとずれ<small>その場所が、あなたに一曲をくれる。 <span style="opacity:.6">v13</span></small></div>
     <div style="display:flex;gap:8px"><button class="pill" id="helpBtn" aria-label="遊び方" style="width:40px;justify-content:center;padding:0">?</button><button class="pill" id="toLog">記録 <b id="logCount">0</b></button></div>
   </div>
   <div class="finder" id="finder">
@@ -144,6 +144,7 @@ button{cursor:pointer;border:0;background:none}
     <div id="demoMenu" class="hide" style="position:absolute;right:16px;top:60px;background:#0b0a18f0;border:1px solid var(--line);border-radius:14px;padding:6px;z-index:3">
       <button id="leaveBtn" style="display:block;padding:10px 14px">デモ：この場所を離れる</button>
       <button id="skipBtn" style="display:block;padding:10px 14px">デモ：時間を進める</button>
+      <label style="display:block;padding:10px 14px;font-size:14px">デモ：消えるまでの時間<select id="limitSel" style="display:block;margin-top:6px;min-height:40px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px"><option value="1">1分</option><option value="3">3分</option><option value="5">5分</option><option value="15">15分（標準）</option><option value="30">30分</option><option value="60">60分</option><option value="0">時間では消えない</option></select></label>
       <button id="venueBtn" style="display:block;padding:10px 14px">デモ：いまいる所を会場にする</button>
       <button id="venueReset" style="display:block;padding:10px 14px;font-size:13px;color:var(--mute)">会場を渋谷フクラスに戻す</button>
       <label style="display:block;padding:10px 14px;font-size:14px">IrukaDarkの曲を使う<input type="file" id="audioIn" accept="audio/*" style="display:block;font-size:12px;margin-top:4px"></label>
@@ -202,7 +203,7 @@ button{cursor:pointer;border:0;background:none}
 
 <script>
 /* auto-update: if a newer version is published, reload once with a fresh URL (bypasses the browser cache) */
-(()=>{const APP_VER='v12';fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=v.trim();
+(()=>{const APP_VER='v13';fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(v=>{v=v.trim();
   if(/^v\d+$/.test(v)&&v!==APP_VER&&sessionStorage.getItem('otz-reload')!==v){sessionStorage.setItem('otz-reload',v);location.replace(location.pathname+'?v='+v)}}).catch(()=>{})})();
 </script>
 <script>
@@ -320,6 +321,14 @@ const NEAR={sad:['sad','emo'],emo:['emo','sad'],happy:['happy'],calm:['calm','ti
 const fileOK={};const exists=u=>fileOK[u]??(fileOK[u]=fetch(u,{method:'HEAD',cache:'no-store'}).then(r=>r.ok).catch(()=>false));
 async function pickSong(ctxs,kind){if(!kind)return null;for(const c of ctxs)for(const m of NEAR[kind])for(const x of SONGS)if(x.ctx===c&&x.mood===m&&await exists(x.song))return x;return null}
 
+/* demo: time limit (minutes, 0 = never by time). Saved on this phone. */
+const LIMITS=[1,3,5,15,30,60,0];
+function limitMin(){const v=localStorage.getItem('otz-limit');return v!==null&&LIMITS.includes(+v)?+v:15}
+const limitMs=()=>{const m=limitMin();return m?m*60000:Infinity};
+const fmtLimit=m=>m?`${m}分`:'';
+function applyLimitText(){const m=limitMin();$('limitSel').value=String(m);
+  const li=document.querySelector('#intro li:nth-child(3) span');if(li)li.textContent=m?`作った場所から100m離れるか${m}分たつと曲は消えて、記録カードだけが残ります。`:'作った場所から100m離れると曲は消えて、記録カードだけが残ります。'}
+
 /* venue: songs for shibuya/venue play only near the venue (GPS). Can be re-set on site from the demo menu. */
 const VENUE_DEFAULT={name:'渋谷フクラス16階',lat:35.6580,lng:139.6993,r:400};
 function venue(){try{const v=JSON.parse(localStorage.getItem('otz-venue')||'null');if(v&&Number.isFinite(v.lat)&&Number.isFinite(v.lng))return v}catch(e){}return VENUE_DEFAULT}
@@ -399,8 +408,9 @@ function loop(now){
   if(A.read){const t=(now-A.read.t0)/1000;$('scan').style.top=(((t*0.45)%1.3)*120-20)+'%';
     [...$('tags').children].forEach((el,i)=>{const k=ease((t-0.6-i*0.55)/0.45);el.style.opacity=k;el.style.transform=`translateY(${(1-k)*8}px)`});
     [...$('wave1').children].forEach((el,i)=>el.style.height=(8+Math.abs(Math.sin(t*3+i*.6))*30*(A.read.compose?1:.35))+'px')}
-  if(cur&&!cur.gone){const ms=Math.max(0,cur.limit-(Date.now()-cur.created));$('left').textContent=pad(Math.floor(ms/60000))+':'+pad(Math.floor(ms/1000)%60);
-    $('ringArc').style.strokeDashoffset=245*(1-ms/cur.limit);if(ms<=0)vanish();
+  if(cur&&!cur.gone){if(cur.limit===Infinity){$('left').textContent='∞';$('leftLabel').textContent='時間では消えません';$('ringArc').style.strokeDashoffset=0}
+    else{const ms=Math.max(0,cur.limit-(Date.now()-cur.created));$('leftLabel').textContent='聴けるのは、あと';$('left').textContent=pad(Math.floor(ms/60000))+':'+pad(Math.floor(ms/1000)%60);
+    $('ringArc').style.strokeDashoffset=245*(1-ms/cur.limit);if(ms<=0)vanish();}
     const pl=!!playing;[...$('bars').children].forEach((el,i)=>el.style.height=(pl?3+Math.abs(Math.sin(now/260+i*.7)*Math.cos(now/410+i*.3))*19:3)+'px')}
   if(A.vanish){const t=(now-A.vanish)/1000,k=ease(t/4.2);$('jacket').style.opacity=1-k;$('jacket').style.filter=`blur(${k*10}px) grayscale(${k})`;$('jacket').style.transform=`scale(${1-k*.04})`;
     $('goneMsg').style.opacity=ease((t-2.8)/1.4);$('glow').style.opacity=.75*(1-k*.7);[$('title'),$('sub'),$('serial')].forEach(e=>e.style.opacity=1-k*.5);
@@ -444,7 +454,7 @@ $('go').onclick=async()=>{
   await minWait;$('stText').textContent='あなただけの一曲を作曲しています';$('stSub').textContent=`${p.mood} ・ ${p.bpm|0} BPM`;A.read.compose=true;
   await new Promise(res=>setTimeout(res,2600));
   const serial='No.'+seed.toString(16).toUpperCase().padStart(8,'0').replace(/(.{4})/,'$1-');
-  cur={p,seed,serial,place,mood,when:fmt(d),created:Date.now(),limit:15*60*1000,ai,vis,img:null,gone:false,pre,art:pre?await loadImg(pre.jacket):null};
+  cur={p,seed,serial,place,mood,when:fmt(d),created:Date.now(),limit:limitMs(),ai,vis,img:null,gone:false,pre,art:pre?await loadImg(pre.jacket):null};
   cur.origin=await posP;cur.zone=zone;
   if(photoURL)cur.img=await new Promise(res=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>res(null);im.src=photoURL});
   cur.song=compose(p,seed);await document.fonts.ready.catch(()=>{});drawJacket(p,seed);
@@ -464,7 +474,7 @@ $('playBtn').onclick=()=>{if(!cur||cur.gone)return;if(playing){stopPlay();return
 function stopPlay(){if(!playing)return;clearTimeout(playing.tm);playing.stop();playing=null;$('icoPlay').innerHTML='<path d="M8 5v14l11-7z"/>';$('playBtn').setAttribute('aria-label','再生')}
 function vanish(){if(!cur||cur.gone)return;cur.gone=true;stopPlay();stopGeo();A.vanish=performance.now();$('left').textContent='00:00';$('ringArc').style.strokeDashoffset=245;
   $('leftLabel').textContent=cur.left?'この場所を離れました':'時間が過ぎました';
-  geoLine(cur.left?(cur.dist?`作った場所から ${Math.round(cur.dist)}m 離れたので消えました`:'この場所を離れたので消えました'):'15分が過ぎたので消えました',true);
+  geoLine(cur.left?(cur.dist?`作った場所から ${Math.round(cur.dist)}m 離れたので消えました`:'この場所を離れたので消えました'):`${Math.round(cur.limit/60000)}分が過ぎたので消えました`,true);
   const rec={title:cur.p.title,lyric:cur.p.lyric,place:cur.place,when:cur.when,serial:cur.serial,why:cur.left?'left':'time',geo:cur.origin?[+cur.origin.lat.toFixed(5),+cur.origin.lng.toFixed(5)]:null,img:(()=>{try{return $('jacket').toDataURL('image/jpeg',.6)}catch(e){return ''}})()};
   const l=load();l.unshift(rec);try{localStorage.setItem('hitofushi2',JSON.stringify(l.slice(0,30)))}catch(e){}renderLog();
   cur.rec=rec;$('shareBtn').classList.remove('hide')}
@@ -474,7 +484,9 @@ $('venueBtn').onclick=async()=>{const b=$('venueBtn');b.textContent='位置を�
   if(pos){localStorage.setItem('otz-venue',JSON.stringify({name:'この会場',lat:pos.lat,lng:pos.lng,r:300}));b.textContent='会場に設定しました（半径300m）'}else b.textContent='位置情報が取れませんでした';
   setTimeout(()=>b.textContent='デモ：いまいる所を会場にする',2500)};
 $('venueReset').onclick=()=>{localStorage.removeItem('otz-venue');$('venueReset').textContent='渋谷フクラスに戻しました';setTimeout(()=>$('venueReset').textContent='会場を渋谷フクラスに戻す',2500)};
-$('skipBtn').onclick=()=>{$('demoMenu').classList.add('hide');if(cur)cur.created=Date.now()-(cur.limit-3000)};
+$('skipBtn').onclick=()=>{$('demoMenu').classList.add('hide');if(cur&&cur.limit!==Infinity)cur.created=Date.now()-(cur.limit-3000)};
+$('limitSel').onchange=e=>{const m=+e.target.value;try{localStorage.setItem('otz-limit',String(m))}catch(x){}if(cur&&!cur.gone)cur.limit=m?m*60000:Infinity;applyLimitText()};
+applyLimitText();
 $('back').onclick=()=>{stopPlay();show('sShoot')};
 function load(){try{return JSON.parse(localStorage.getItem('hitofushi2')||'[]')}catch(e){return[]}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
